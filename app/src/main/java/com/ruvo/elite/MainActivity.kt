@@ -3,121 +3,108 @@ package com.ruvo.elite
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
-import android.graphics.Typeface
 import android.view.Gravity
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.ScrollView
+import android.widget.*
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeBackend
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import kotlinx.coroutines.*
 
 class MainActivity : Activity() {
 
-    private val bg = Color.rgb(8, 13, 24)
-    private val cyan = Color.rgb(0, 217, 255)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(155, 173, 195)
+    private val scope = CoroutineScope(Dispatchers.Main)
+    private lateinit var model: com.google.firebase.ai.GenerativeModel
+    private lateinit var chat: LinearLayout
+    private lateinit var input: EditText
+    private lateinit var send: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        Firebase.initialize(context = this)
+
+        Firebase.appCheck.installAppCheckProviderFactory(
+            DebugAppCheckProviderFactory.getInstance()
+        )
+
+        model = Firebase.ai(
+            backend = GenerativeBackend.googleAI()
+        ).generativeModel("gemini-4-hydrogen")
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
-            setPadding(24, 35, 24, 24)
+            setPadding(18, 25, 18, 15)
+            setBackgroundColor(Color.rgb(8, 13, 24))
+        }
+
+        val title = TextView(this).apply {
+            text = "RUVO ELITE"
+            textSize = 28f
+            setTextColor(Color.CYAN)
+            gravity = Gravity.CENTER
+        }
+
+        chat = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        scroll.addView(chat)
+
+        input = EditText(this).apply {
+            hint = "Ask RUVO anything..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setSingleLine(true)
         }
 
-        content.addView(text("RUVO ELITE", 30, cyan, true))
-        content.addView(text("YOUR PERSONAL AI SYSTEM", 12, muted, false))
+        send = Button(this).apply {
+            text = "SEND"
+            setOnClickListener { askRuvo() }
+        }
 
-        content.addView(space(32))
+        root.addView(title)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(input)
+        root.addView(send)
 
-        content.addView(text("Welcome back.", 25, white, true))
-        content.addView(text(
-            "Your personal intelligence dashboard.",
-            14, muted, false
-        ))
-
-        content.addView(space(25))
-
-        content.addView(card(
-            "AI BRAIN",
-            "Core intelligence system",
-            "STATUS: INITIALIZING"
-        ))
-
-        content.addView(card(
-            "LONG-TERM MEMORY",
-            "Personal knowledge and smart recall",
-            "STATUS: NOT CONNECTED"
-        ))
-
-        content.addView(card(
-            "SECURITY",
-            "Owner verification and protection",
-            "STATUS: SETUP PENDING"
-        ))
-
-        content.addView(card(
-            "SMART COMMANDS",
-            "Apps, search and phone actions",
-            "STATUS: SETUP PENDING"
-        ))
-
-        content.addView(space(25))
-        content.addView(text("RUVO ELITE  •  VERSION 1.0", 12, muted, false))
-
-        scroll.addView(content)
-        root.addView(scroll)
         setContentView(root)
+        addMessage("RUVO", "Hello! I am ready. Ask me anything.")
     }
 
-    private fun card(title: String, description: String, status: String): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 18)
-            setBackgroundColor(Color.rgb(19, 29, 45))
-        }
+    private fun askRuvo() {
+        val prompt = input.text.toString().trim()
+        if (prompt.isEmpty()) return
 
-        box.addView(text(title, 18, cyan, true))
-        box.addView(space(7))
-        box.addView(text(description, 14, white, false))
-        box.addView(space(10))
-        box.addView(text(status, 11, muted, true))
+        input.text.clear()
+        addMessage("YOU", prompt)
+        send.isEnabled = false
 
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        params.bottomMargin = 14
-        box.layoutParams = params
-
-        return box
-    }
-
-    private fun text(
-        value: String,
-        size: Int,
-        color: Int,
-        bold: Boolean
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
-            if (bold) setTypeface(null, Typeface.BOLD)
+        scope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    model.generateContent(prompt)
+                }
+                addMessage("RUVO", response.text ?: "No response received.")
+            } catch (e: Exception) {
+                addMessage("ERROR", e.message ?: "Connection failed")
+            }
+            send.isEnabled = true
         }
     }
 
-    private fun space(height: Int): TextView {
-        return TextView(this).apply {
-            this.height = height
+    private fun addMessage(name: String, message: String) {
+        val view = TextView(this).apply {
+            text = "$name:\n$message"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(12, 15, 12, 15)
         }
+        chat.addView(view)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 }
