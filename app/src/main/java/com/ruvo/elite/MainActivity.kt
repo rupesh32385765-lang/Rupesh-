@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private lateinit var chat: LinearLayout
     private lateinit var input: EditText
     private lateinit var send: Button
+    private val conversation = mutableListOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,10 +86,31 @@ class MainActivity : Activity() {
 
         scope.launch {
             try {
+                conversation.add("Sir: $prompt")
+
+                val fullPrompt = """
+                    You are RUVO ELITE, a personal AI assistant.
+                    Always address the user respectfully as Sir.
+                    Never call the user by their personal name.
+                    Understand and reply in Hindi or English,
+                    matching the language used by the user.
+                    Keep replies natural, helpful and concise.
+                    Remember the recent conversation context.
+                    Never invent facts. Admit when you are unsure.
+
+                    Recent conversation:
+                    ${conversation.takeLast(12).joinToString("\n")}
+
+                    RUVO ELITE:
+                """.trimIndent()
+
                 val response = withContext(Dispatchers.IO) {
-                    model.generateContent(prompt)
+                    model.generateContent(fullPrompt)
                 }
-                addMessage("RUVO", response.text ?: "No response received.")
+
+                val answer = response.text ?: "Sorry Sir, no response received."
+                conversation.add("RUVO: $answer")
+                addMessage("RUVO", answer)
             } catch (e: Exception) {
                 addMessage("ERROR", e.message ?: "Connection failed")
             }
